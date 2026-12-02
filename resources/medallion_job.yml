@@ -1,0 +1,85 @@
+# The medallion pipeline as a Lakeflow Job (serverless).
+# Linear chain; every task is idempotent, so re-running gives identical results.
+#
+#   apply_tags -> land_raw -> bronze -> silver -> gold -> quality_checks
+#
+# SQL tasks run on the SQL warehouse; the Python task on serverless job compute.
+
+# YAML anchor: the parameters every SQL task receives (referenced below with *).
+x-sql-params: &sql_params
+  catalog_name: ${var.catalog_name}
+  env: ${var.env}
+  domain: ${var.domain}
+  cost_center: ${var.cost_center}
+
+resources:
+  jobs:
+    medallion:
+      name: "[${var.env}] sheba medallion pipeline"
+      description: "Raw CSV -> bronze -> silver -> gold for ${var.catalog_name}"
+      max_concurrent_runs: 1        # never two runs writing the same tables
+      # Job tags flow into billing usage records (custom_tags) on paid tiers.
+      tags:
+        env: ${var.env}
+        domain: ${var.domain}
+        cost_center: ${var.cost_center}
+
+      # Serverless Python environment for the non-SQL tasks.
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "4"
+
+      tasks:
+        - task_key: apply_tags
+          sql_task:
+            warehouse_id: ${var.warehouse_id}
+            file:
+              path: ../src/governance/apply_tags.sql
+            parameters: *sql_params
+
+        - task_key: land_raw
+          depends_on: [{task_key: apply_tags}]
+          environment_key: default
+          spark_python_task:
+            python_file: ../src/pipeline/land_raw.py
+            parameters:
+              - --source
+              - ${workspace.file_path}/src/data/sample_visits.csv
+              - --target
+              - /Volumes/${var.catalog_name}/bronze/raw/sample_visits.csv
+
+        - task_key: bronze
+          depends_on: [{task_key: land_raw}]
+          sql_task:
+            warehouse_id: ${var.warehouse_id}
+            file:
+              path: ../src/pipeline/bronze.sql
+            parameters: *sql_params
+
+        - task_key: silver
+          depends_on: [{task_key: bronze}]
+          sql_task:
+            warehouse_id: ${var.warehouse_id}
+            file:
+              path: ../src/pipeline/silver.sql
+            parameters: *sql_params
+
+        - task_key: gold
+          depends_on: [{task_key: silver}]
+          sql_task:
+            warehouse_id: ${var.warehouse_id}
+            file:
+              path: ../src/pipeline/gold.sql
+            parameters: *sql_params
+
+        - task_key: quality_checks
+          depends_on: [{task_key: gold}]
+          sql_task:
+            warehouse_id: ${var.warehouse_id}
+            file:
+              path: ../src/pipeline/quality_checks.sql
+            parameters:
+              catalog_name: ${var.catalog_name}
+              expected_bronze_rows: "60"
+              expected_silver_rows: "55"
