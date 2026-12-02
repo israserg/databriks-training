@@ -12,6 +12,14 @@ bundle:
 include:
   - resources/*.yml
 
+# Deployment state lives in the DEPLOYER's home folder (the default, spelled out).
+# dev and prod are deployed ONLY by the CI service principal, so there is exactly
+# one state per target, in a folder only that principal (and admins) can write.
+# Not /Workspace/Shared: writable by all users -> anyone could alter the SQL the
+# job runs as the CI identity (validate --strict flags it).
+workspace:
+  root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+
 # Files that are only needed locally / in GitHub - don't upload them to the workspace.
 sync:
   exclude:

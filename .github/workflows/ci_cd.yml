@@ -1,0 +1,119 @@
+# CI/CD for the shebabricks bundle.
+#
+#   pull_request -> main   : lint + bundle validate (dev and prod)          - no deploy
+#   push to main           : validate -> deploy dev -> run the medallion job
+#   workflow_dispatch      : validate -> deploy prod (deploy only, no run)  - main only
+#
+# Auth: OAuth M2M as the service principal "shebabricks-ci". The CLI reads
+# DATABRICKS_HOST / DATABRICKS_CLIENT_ID / DATABRICKS_CLIENT_SECRET from the env,
+# so no profile or token file exists on the runner.
+#
+# Runner: self-hosted ARC scale set "arc-databricks" (EKS, ephemeral pod per job,
+# no Docker, no AWS permissions). Image ghcr.io/actions/actions-runner already has
+# curl, unzip, git, python3.
+
+name: ci_cd
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+# Least privilege for the GITHUB_TOKEN: the workflow only reads the repo.
+permissions:
+  contents: read
+
+# Never two deploys at once (like a Terraform state lock): all deploying runs share
+# one group. PR validations are grouped per PR, so they never queue behind a deploy.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
+  cancel-in-progress: false
+
+env:
+  DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+  DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
+  DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+  # Exact CLI version for reproducible CI; databricks.yml enforces >= 0.287.0.
+  DATABRICKS_CLI_VERSION: 1.28.0
+
+jobs:
+  validate:
+    name: Lint + validate
+    runs-on: arc-databricks
+    timeout-minutes: 15
+    steps:
+      # Third-party actions pinned by commit SHA (a tag can be moved; a SHA cannot).
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+
+      - uses: databricks/setup-cli@e1dad86b08f6ea07707aea128ec4bfa76af8db55  # v1.28.0
+        with:
+          version: ${{ env.DATABRICKS_CLI_VERSION }}
+
+      - name: Tool versions
+        run: |
+          databricks --version
+          python3 --version
+
+      - name: Lint YAML
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends yamllint >/dev/null
+          yamllint --strict databricks.yml resources/ .github/workflows/
+
+      - name: Lint Python (syntax)
+        run: python3 -m py_compile scripts/*.py src/pipeline/*.py
+
+      # --strict: warnings fail the build. Validation resolves variables and the
+      # warehouse lookup, so it also proves the credentials work for each target.
+      - name: Validate bundle (dev)
+        run: databricks bundle validate --strict -t dev
+
+      - name: Validate bundle (prod)
+        run: databricks bundle validate --strict -t prod
+
+  deploy_dev:
+    name: Deploy + run dev
+    needs: validate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: arc-databricks
+    timeout-minutes: 30
+    environment: dev
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+      - uses: databricks/setup-cli@e1dad86b08f6ea07707aea128ec4bfa76af8db55  # v1.28.0
+        with:
+          version: ${{ env.DATABRICKS_CLI_VERSION }}
+
+      - name: Plan (dev)
+        run: databricks bundle plan -t dev
+
+      - name: Deploy (dev)
+        run: databricks bundle deploy -t dev
+
+      # Waits for the run; a failed task (incl. the quality gate) fails this step.
+      - name: Run medallion job (dev)
+        run: databricks bundle run medallion -t dev
+
+  deploy_prod:
+    name: Deploy prod
+    needs: validate
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: arc-databricks
+    timeout-minutes: 30
+    # GitHub Environment "prod": add required reviewers in repo Settings ->
+    # Environments for a manual approval gate on top of the manual trigger.
+    environment: prod
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+      - uses: databricks/setup-cli@e1dad86b08f6ea07707aea128ec4bfa76af8db55  # v1.28.0
+        with:
+          version: ${{ env.DATABRICKS_CLI_VERSION }}
+
+      - name: Plan (prod)
+        run: databricks bundle plan -t prod
+
+      # Deploy only - the assignment requires prod to run nothing automatically.
+      - name: Deploy (prod)
+        run: databricks bundle deploy -t prod
