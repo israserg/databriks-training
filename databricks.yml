@@ -1,0 +1,80 @@
+# Declarative Automation Bundle (formerly Databricks Asset Bundle)
+# Entry point: the CLI reads this file first, then everything listed under `include`.
+
+bundle:
+  name: shebabricks
+  # Deploy engine. `direct` calls Databricks APIs directly (no Terraform);
+  # required for catalogs/schemas/grants as bundle resources.
+  engine: direct
+  # Refuse to run with an older CLI (same pin is used in CI).
+  databricks_cli_version: ">= 0.287.0"
+
+include:
+  - resources/*.yml
+
+# Files that are only needed locally / in GitHub - don't upload them to the workspace.
+sync:
+  exclude:
+    - .github/**
+    - scripts/**
+
+# Free Edition workaround: the catalogs API cannot use Default Storage, SQL can.
+# So the catalog + its grants are created by idempotent SQL BEFORE resources deploy.
+experimental:
+  scripts:
+    predeploy: >-
+      python3 scripts/uc_bootstrap.py
+      --warehouse-id "${var.warehouse_id}"
+      --catalog "${var.catalog_name}"
+      --env "${var.env}"
+      --engineer-group "${var.engineer_group}"
+      --engineer-privileges "${var.engineer_catalog_privileges}"
+      --analyst-group "${var.analyst_group}"
+
+# Parameters. Defaults here; each target overrides what differs.
+variables:
+  env:
+    description: Environment name (dev / prod)
+  catalog_name:
+    description: Unity Catalog catalog for this environment
+  domain:
+    description: Business domain that owns the data
+    default: clinical_operations
+  cost_center:
+    description: Cost center that pays for compute
+    default: CC-100
+  engineer_group:
+    description: Account group with engineering access
+    default: data_engineers
+  analyst_group:
+    description: Account group with read-only access to gold
+    default: data_analysts
+  engineer_catalog_privileges:
+    description: >-
+      Catalog-level privileges for engineer_group (inherited by every schema/table),
+      in SQL syntax. Default = prod: read-only for debugging; data changes only via
+      the deployed job. Secure by default - targets must explicitly widen it.
+    default: "USE CATALOG, USE SCHEMA, SELECT, READ VOLUME"
+  warehouse_id:
+    description: SQL warehouse for bootstrap SQL, SQL tasks and the dashboard
+    # Resolved by NAME at deploy time - every Free Edition workspace has this
+    # warehouse, but its ID differs per workspace, so never hard-code the ID.
+    lookup:
+      warehouse: Serverless Starter Warehouse
+
+# Environments. Same workspace, only the catalog (and env label) differ.
+targets:
+  dev:
+    default: true
+    variables:
+      env: dev
+      catalog_name: sheba_sandbox_dev
+      # dev: full read/write on all schemas
+      engineer_catalog_privileges: >-
+        USE CATALOG, USE SCHEMA, SELECT, MODIFY, CREATE TABLE,
+        CREATE VOLUME, READ VOLUME, WRITE VOLUME
+
+  prod:
+    variables:
+      env: prod
+      catalog_name: sheba_sandbox_prod

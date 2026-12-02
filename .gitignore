@@ -1,0 +1,10 @@
+# Local bundle state/cache created by the Databricks CLI
+.databricks/
+# Python
+__pycache__/
+*.pyc
+.venv/
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store

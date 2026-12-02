@@ -1,0 +1,27 @@
+# Unity Catalog layout for one environment: 3 medallion schemas + gold grants.
+# Everything is parameterised, so the same file serves dev and prod.
+#
+# The CATALOG itself (and its grants) is created by scripts/uc_bootstrap.py,
+# run as the bundle's predeploy hook - see databricks.yml for why.
+# Tags are NOT supported on these resources -> applied by an idempotent SQL step.
+
+resources:
+  schemas:
+    bronze:
+      catalog_name: ${var.catalog_name}
+      name: bronze
+      comment: "Raw data exactly as received, plus audit columns. Engineers only."
+
+    silver:
+      catalog_name: ${var.catalog_name}
+      name: silver
+      comment: "Cleaned, validated, de-duplicated data. Engineers only."
+
+    gold:
+      catalog_name: ${var.catalog_name}
+      name: gold
+      comment: "Analyst-ready aggregates and FinOps telemetry."
+      grants:
+        # Analysts: enter gold + read every current and future table in it.
+        - principal: ${var.analyst_group}
+          privileges: [USE_SCHEMA, SELECT]
