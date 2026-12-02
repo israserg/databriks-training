@@ -17,6 +17,9 @@ sync:
   exclude:
     - .github/**
     - scripts/**
+    # Deployed as a dashboard resource (resources/finops_dashboard.dashboard.yml),
+    # not needed as a plain workspace file.
+    - src/dashboards/*.lvdash.json
 
 # Free Edition workaround: the catalogs API cannot use Default Storage, SQL can.
 # So the catalog + its grants are created by idempotent SQL BEFORE resources deploy.
@@ -55,6 +58,12 @@ variables:
       in SQL syntax. Default = prod: read-only for debugging; data changes only via
       the deployed job. Secure by default - targets must explicitly widen it.
     default: "USE CATALOG, USE SCHEMA, SELECT, READ VOLUME"
+  dbu_per_hour:
+    description: Simulated DBU burn rate (~2X-Small serverless SQL warehouse)
+    default: "4"
+  usd_per_dbu:
+    description: Simulated USD price per DBU (~serverless SQL list price)
+    default: "0.70"
   warehouse_id:
     description: SQL warehouse for bootstrap SQL, SQL tasks and the dashboard
     # Resolved by NAME at deploy time - every Free Edition workspace has this

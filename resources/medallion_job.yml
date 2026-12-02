@@ -1,7 +1,7 @@
 # The medallion pipeline as a Lakeflow Job (serverless).
 # Linear chain; every task is idempotent, so re-running gives identical results.
 #
-#   apply_tags -> land_raw -> bronze -> silver -> gold -> quality_checks
+#   apply_tags -> land_raw -> bronze -> silver -> gold -> quality_checks -> finops_telemetry
 #
 # SQL tasks run on the SQL warehouse; the Python task on serverless job compute.
 
@@ -83,3 +83,24 @@ resources:
               catalog_name: ${var.catalog_name}
               expected_bronze_rows: "60"
               expected_silver_rows: "55"
+
+        - task_key: finops_telemetry
+          depends_on: [{task_key: quality_checks}]
+          # Record the run even if an earlier task failed: failed runs cost money too.
+          run_if: ALL_DONE
+          sql_task:
+            warehouse_id: ${var.warehouse_id}
+            file:
+              path: ../src/finops/finops_telemetry.sql
+            parameters:
+              catalog_name: ${var.catalog_name}
+              env: ${var.env}
+              domain: ${var.domain}
+              cost_center: ${var.cost_center}
+              # Dynamic value references, resolved by Databricks at run time
+              # (like ${{ github.run_id }} in GitHub Actions).
+              run_id: "{{job.run_id}}"
+              job_id: "{{job.id}}"
+              job_start_ms: "{{job.start_time.timestamp_ms}}"
+              dbu_per_hour: ${var.dbu_per_hour}
+              usd_per_dbu: ${var.usd_per_dbu}

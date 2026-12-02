@@ -1,0 +1,23 @@
+# AI/BI dashboard over gold.finops_telemetry.
+# Designed in the UI, imported with:
+#   databricks bundle generate dashboard --existing-id <id> --key finops_dashboard --dashboard-dir src/dashboards
+# To pull later UI edits back into code:
+#   databricks bundle generate dashboard --resource finops_dashboard --dashboard-dir src/dashboards --force
+#
+# The .lvdash.json was authored against sheba_sandbox_dev.gold; dataset_catalog /
+# dataset_schema re-point every dataset per target, so prod's dashboard reads prod data.
+
+resources:
+  dashboards:
+    finops_dashboard:
+      display_name: "[${var.env}] Sheba FinOps"
+      file_path: ../src/dashboards/finops_dashboard.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog_name}
+      dataset_schema: gold
+      # Viewers see data with the publisher's permissions (like a SECURITY DEFINER
+      # view in Postgres) - analysts don't need direct access to finops_telemetry.
+      embed_credentials: true
+      permissions:
+        - group_name: ${var.analyst_group}
+          level: CAN_RUN
