@@ -25,3 +25,13 @@ resources:
         # Analysts: enter gold + read every current and future table in it.
         - principal: ${var.analyst_group}
           privileges: [USE_SCHEMA, SELECT]
+
+  volumes:
+    # Landing zone for raw source files: governed file storage inside bronze.
+    # Analysts have nothing on bronze -> they cannot list or read raw files.
+    raw:
+      catalog_name: ${var.catalog_name}
+      schema_name: ${resources.schemas.bronze.name}
+      name: raw
+      volume_type: MANAGED
+      comment: "Raw source files as delivered (landing zone). Engineers only."

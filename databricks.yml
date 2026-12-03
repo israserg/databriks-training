@@ -12,11 +12,22 @@ bundle:
 include:
   - resources/*.yml
 
+# Deployment state lives in the DEPLOYER's home folder (the default, spelled out).
+# dev and prod are deployed ONLY by the CI service principal, so there is exactly
+# one state per target, in a folder only that principal (and admins) can write.
+# Not /Workspace/Shared: writable by all users -> anyone could alter the SQL the
+# job runs as the CI identity (validate --strict flags it).
+workspace:
+  root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+
 # Files that are only needed locally / in GitHub - don't upload them to the workspace.
 sync:
   exclude:
     - .github/**
     - scripts/**
+    # Deployed as a dashboard resource (resources/finops_dashboard.dashboard.yml),
+    # not needed as a plain workspace file.
+    - src/dashboards/*.lvdash.json
 
 # Free Edition workaround: the catalogs API cannot use Default Storage, SQL can.
 # So the catalog + its grants are created by idempotent SQL BEFORE resources deploy.
@@ -55,6 +66,12 @@ variables:
       in SQL syntax. Default = prod: read-only for debugging; data changes only via
       the deployed job. Secure by default - targets must explicitly widen it.
     default: "USE CATALOG, USE SCHEMA, SELECT, READ VOLUME"
+  dbu_per_hour:
+    description: Simulated DBU burn rate (~2X-Small serverless SQL warehouse)
+    default: "4"
+  usd_per_dbu:
+    description: Simulated USD price per DBU (~serverless SQL list price)
+    default: "0.70"
   warehouse_id:
     description: SQL warehouse for bootstrap SQL, SQL tasks and the dashboard
     # Resolved by NAME at deploy time - every Free Edition workspace has this

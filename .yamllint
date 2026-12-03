@@ -1,0 +1,14 @@
+# yamllint config for CI (`yamllint --strict`).
+extends: default
+
+rules:
+  line-length:
+    max: 120
+  # No leading `---` in bundle / workflow files.
+  document-start: disable
+  # GitHub Actions uses the key `on:`, which YAML 1.1 reads as a boolean.
+  truthy:
+    check-keys: false
+  # Allow `pin@sha  # v1.2.3` comments after SHA-pinned actions.
+  comments:
+    min-spaces-from-content: 1

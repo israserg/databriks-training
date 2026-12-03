@@ -1,0 +1,207 @@
+{
+  "datasets": [
+    {
+      "catalog": "sheba_sandbox_dev",
+      "displayName": "Telemetry",
+      "name": "3d4b6d78",
+      "queryLines": [
+        "SELECT * FROM finops_telemetry"
+      ],
+      "schema": "gold"
+    }
+  ],
+  "pages": [
+    {
+      "displayName": "Sheba FinOps",
+      "layout": [
+        {
+          "position": {
+            "height": 2,
+            "width": 3,
+            "x": 0,
+            "y": 0
+          },
+          "widget": {
+            "name": "total-simulated-spend-usd",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "3d4b6d78",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "SUM(`simulated_dbu_cost`)",
+                      "name": "sum(simulated_dbu_cost)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(simulated_dbu_cost)"
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showDescription": false,
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Total simulated spend (USD)"
+                }
+              },
+              "style": {
+                "fontColor": {
+                  "light": "#36745D"
+                }
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 6,
+            "width": 4,
+            "x": 3,
+            "y": 0
+          },
+          "widget": {
+            "name": "spend-by-cost-center-domain",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "3d4b6d78",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "`domain`",
+                      "name": "domain"
+                    },
+                    {
+                      "expression": "`cost_center`",
+                      "name": "cost_center"
+                    },
+                    {
+                      "expression": "SUM(`simulated_dbu_cost`)",
+                      "name": "sum(simulated_dbu_cost)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "color": {
+                  "fieldName": "domain",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "x": {
+                  "fieldName": "cost_center",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(simulated_dbu_cost)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "<span style=\"text-align:center;display:block;\">Spend by cost center & domain</span>"
+                }
+              },
+              "version": 3,
+              "widgetType": "bar"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 6,
+            "width": 4,
+            "x": 8,
+            "y": 0
+          },
+          "widget": {
+            "name": "runs-over-time",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "3d4b6d78",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "DATE_TRUNC(\"HOUR\", `run_started_at`)",
+                      "name": "hourly(run_started_at)"
+                    },
+                    {
+                      "expression": "COUNT(`run_id`)",
+                      "name": "count(run_id)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "hourly(run_started_at)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "count(run_id)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Runs over time"
+                }
+              },
+              "version": 3,
+              "widgetType": "line"
+            }
+          }
+        }
+      ],
+      "layoutVersion": "GRID_V1",
+      "name": "b827bde2",
+      "pageType": "PAGE_TYPE_CANVAS"
+    }
+  ],
+  "uiSettings": {
+    "applyModeEnabled": false,
+    "theme": {
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+    }
+  }
+}
