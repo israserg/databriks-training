@@ -86,6 +86,10 @@ targets:
     variables:
       env: dev
       catalog_name: sheba_sandbox_dev
+      # Simulated change: clinical ops moved to cost center CC-200 and the
+      # warehouse was upsized (DBU burn rate 4 -> 8 per hour).
+      cost_center: CC-200
+      dbu_per_hour: "8"
       # dev: full read/write on all schemas
       engineer_catalog_privileges: >-
         USE CATALOG, USE SCHEMA, SELECT, MODIFY, CREATE TABLE,
