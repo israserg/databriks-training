@@ -151,12 +151,16 @@
                   "disaggregated": false,
                   "fields": [
                     {
-                      "expression": "DATE_TRUNC(\"HOUR\", `run_started_at`)",
-                      "name": "hourly(run_started_at)"
+                      "expression": "`run_started_at`",
+                      "name": "run_started_at"
                     },
                     {
-                      "expression": "COUNT(`run_id`)",
-                      "name": "count(run_id)"
+                      "expression": "`cost_center`",
+                      "name": "cost_center"
+                    },
+                    {
+                      "expression": "SUM(`simulated_dbu_cost`)",
+                      "name": "sum(simulated_dbu_cost)"
                     }
                   ]
                 }
@@ -168,23 +172,32 @@
               },
               "encodings": {
                 "x": {
-                  "fieldName": "hourly(run_started_at)",
+                  "fieldName": "run_started_at",
                   "scale": {
                     "type": "temporal"
-                  }
+                  },
+                  "displayName": "Run started"
                 },
                 "y": {
-                  "fieldName": "count(run_id)",
+                  "fieldName": "sum(simulated_dbu_cost)",
                   "scale": {
                     "type": "quantitative"
-                  }
+                  },
+                  "displayName": "Simulated cost (USD)"
+                },
+                "color": {
+                  "fieldName": "cost_center",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Cost center"
                 }
               },
               "frame": {
                 "showTitle": true,
                 "title": {
                   "fields": [],
-                  "value": "Runs over time"
+                  "value": "Cost per run over time"
                 }
               },
               "version": 3,
