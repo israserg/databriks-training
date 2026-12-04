@@ -81,8 +81,8 @@ resources:
               path: ../src/pipeline/quality_checks.sql
             parameters:
               catalog_name: ${var.catalog_name}
-              expected_bronze_rows: "60"
-              expected_silver_rows: "55"
+              expected_bronze_rows: ${var.expected_bronze_rows}
+              expected_silver_rows: ${var.expected_silver_rows}
 
         - task_key: finops_telemetry
           depends_on: [{task_key: quality_checks}]

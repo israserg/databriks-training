@@ -8,6 +8,15 @@
         "SELECT * FROM finops_telemetry"
       ],
       "schema": "gold"
+    },
+    {
+      "name": "dc1aa5f2",
+      "displayName": "Visits",
+      "queryLines": [
+        "SELECT * FROM daily_visit_counts"
+      ],
+      "catalog": "sheba_sandbox_dev",
+      "schema": "gold"
     }
   ],
   "pages": [
@@ -151,12 +160,16 @@
                   "disaggregated": false,
                   "fields": [
                     {
-                      "expression": "DATE_TRUNC(\"HOUR\", `run_started_at`)",
-                      "name": "hourly(run_started_at)"
+                      "expression": "`run_started_at`",
+                      "name": "run_started_at"
                     },
                     {
-                      "expression": "COUNT(`run_id`)",
-                      "name": "count(run_id)"
+                      "expression": "`cost_center`",
+                      "name": "cost_center"
+                    },
+                    {
+                      "expression": "SUM(`simulated_dbu_cost`)",
+                      "name": "sum(simulated_dbu_cost)"
                     }
                   ]
                 }
@@ -168,23 +181,32 @@
               },
               "encodings": {
                 "x": {
-                  "fieldName": "hourly(run_started_at)",
+                  "fieldName": "run_started_at",
                   "scale": {
                     "type": "temporal"
-                  }
+                  },
+                  "displayName": "Run started"
                 },
                 "y": {
-                  "fieldName": "count(run_id)",
+                  "fieldName": "sum(simulated_dbu_cost)",
                   "scale": {
                     "type": "quantitative"
-                  }
+                  },
+                  "displayName": "Simulated cost (USD)"
+                },
+                "color": {
+                  "fieldName": "cost_center",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Cost center"
                 }
               },
               "frame": {
                 "showTitle": true,
                 "title": {
                   "fields": [],
-                  "value": "Runs over time"
+                  "value": "Cost per run over time"
                 }
               },
               "version": 3,
@@ -196,6 +218,185 @@
       "layoutVersion": "GRID_V1",
       "name": "b827bde2",
       "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "62f46c15",
+      "displayName": "Visits",
+      "layout": [
+        {
+          "widget": {
+            "name": "visits-per-day",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dc1aa5f2",
+                  "fields": [
+                    {
+                      "name": "daily(visit_date)",
+                      "expression": "DATE_TRUNC(\"DAY\", `visit_date`)"
+                    },
+                    {
+                      "name": "sum(visit_count)",
+                      "expression": "SUM(`visit_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Visits per day",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(visit_date)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(visit_count)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "visits-by-department",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dc1aa5f2",
+                  "fields": [
+                    {
+                      "name": "cost_center",
+                      "expression": "`cost_center`"
+                    },
+                    {
+                      "name": "department",
+                      "expression": "`department`"
+                    },
+                    {
+                      "name": "sum(visit_count)",
+                      "expression": "SUM(`visit_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Visits by department",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "department",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(visit_count)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "cost_center",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 12,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "total-visits",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dc1aa5f2",
+                  "fields": [
+                    {
+                      "name": "sum(visit_count)",
+                      "expression": "SUM(`visit_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Total visits",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(visit_count)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 2,
+            "height": 1
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
     }
   ],
   "uiSettings": {

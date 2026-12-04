@@ -72,6 +72,14 @@ variables:
   usd_per_dbu:
     description: Simulated USD price per DBU (~serverless SQL list price)
     default: "0.70"
+  expected_bronze_rows:
+    description: >-
+      Quality gate - exact bronze row count for the current source file. A data
+      change must update this in the same PR (like updating a snapshot test).
+    default: "60"
+  expected_silver_rows:
+    description: Quality gate - exact silver row count after cleaning/dedup
+    default: "55"
   warehouse_id:
     description: SQL warehouse for bootstrap SQL, SQL tasks and the dashboard
     # Resolved by NAME at deploy time - every Free Edition workspace has this
