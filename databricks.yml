@@ -98,9 +98,6 @@ targets:
       # warehouse was upsized (DBU burn rate 4 -> 8 per hour).
       cost_center: CC-200
       dbu_per_hour: "8"
-      # SIMULATION (to be reverted): new visit day 2026-12-03 in sample data
-      expected_bronze_rows: "68"
-      expected_silver_rows: "62"
       # dev: full read/write on all schemas
       engineer_catalog_privileges: >-
         USE CATALOG, USE SCHEMA, SELECT, MODIFY, CREATE TABLE,
