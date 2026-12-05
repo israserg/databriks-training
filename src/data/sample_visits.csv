@@ -59,11 +59,3 @@ V057,P0010,Cardiology,2026-11-21,Admitted,clinical_operations,CC-300
 V058,P0011,Oncology,2026-11-23,Discharged,clinical_operations,CC-100
 V059,P0013,Oncology,2026-11-14,Admitted,clinical_operations,CC-100
 V060,P0027,Cardiology,2026-11-28,Scheduled,clinical_operations,CC-300
-V061,P0061,Emergency,2026-12-03,Admitted,clinical_operations,CC-100
-V062,P0062,Cardiology,2026-12-03,Discharged,clinical_operations,CC-200
-V063,P0063,Cardiology,2026-12-03,Scheduled,clinical_operations,CC-200
-V064,P0064,Oncology,2026-12-03,Admitted,clinical_operations,CC-100
-V065,P0065,Radiology,2026-12-03,Discharged,clinical_operations,CC-300
-V066,P0066,Orthopedics,2026-12-03,Scheduled,clinical_operations,CC-300
-V067,P0067,Emergency,2026-12-03,Discharged,clinical_operations,CC-100
-V068,,Emergency,2026-12-03,Admitted,clinical_operations,CC-100
