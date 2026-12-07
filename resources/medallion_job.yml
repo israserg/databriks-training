@@ -18,7 +18,8 @@ resources:
       name: "[${var.env}] sheba medallion pipeline"
       description: "Raw CSV -> bronze -> silver -> gold for ${var.catalog_name}"
       max_concurrent_runs: 1        # never two runs writing the same tables
-      # Job tags flow into billing usage records (custom_tags) on paid tiers.
+      # On paid tiers job tags reach billing (custom_tags) for the job's own compute.
+      # SQL tasks bill to the SQL warehouse instead - see README, FinOps section.
       tags:
         env: ${var.env}
         domain: ${var.domain}
