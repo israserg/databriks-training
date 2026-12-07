@@ -35,6 +35,7 @@ experimental:
   scripts:
     predeploy: >-
       python3 scripts/uc_bootstrap.py
+      --profile "${workspace.profile}"
       --warehouse-id "${var.warehouse_id}"
       --catalog "${var.catalog_name}"
       --env "${var.env}"

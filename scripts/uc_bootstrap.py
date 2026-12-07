@@ -15,9 +15,10 @@ What it does (idempotent - safe on every deploy):
      (A plain GRANT never removes privileges, so config and reality would drift.)
 
 Runs via `experimental.scripts.predeploy` in databricks.yml, i.e. before the
-bundle creates the schemas that live inside this catalog. Auth comes from the
-Databricks CLI context (profile locally, env vars in CI) - no secrets here.
-Standard library only.
+bundle creates the schemas that live inside this catalog. Auth: the hook does NOT
+inherit `bundle deploy --profile X`, so the profile is passed in explicitly
+(--profile "${workspace.profile}"); it is empty in CI, where the CLI reads the
+DATABRICKS_* env vars. No secrets here. Standard library only.
 """
 
 import argparse
@@ -27,9 +28,14 @@ import sys
 import time
 
 
+PROFILE = ""  # set from --profile; empty = let the CLI use env vars / default
+
+
 def api(method: str, path: str, body: dict | None = None) -> dict:
     """Call a Databricks REST endpoint through the CLI (reuses CLI auth)."""
     cmd = ["databricks", "api", method, path, "-o", "json"]
+    if PROFILE:
+        cmd += ["--profile", PROFILE]
     if body is not None:
         cmd += ["--json", json.dumps(body)]
     res = subprocess.run(cmd, capture_output=True, text=True)
@@ -59,6 +65,8 @@ def run_sql(warehouse_id: str, statement: str) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--profile", default="",
+                   help="CLI profile the bundle was invoked with (empty in CI)")
     p.add_argument("--warehouse-id", required=True)
     p.add_argument("--catalog", required=True)
     p.add_argument("--env", required=True)
@@ -67,6 +75,9 @@ def main() -> None:
                    help='SQL privilege list, e.g. "USE CATALOG, USE SCHEMA, SELECT"')
     p.add_argument("--analyst-group", required=True)
     a = p.parse_args()
+
+    global PROFILE
+    PROFILE = a.profile
 
     cat = f"`{a.catalog}`"
     print(f"[uc_bootstrap] catalog={a.catalog} env={a.env}")
