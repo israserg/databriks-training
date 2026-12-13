@@ -5,6 +5,7 @@ Unity Catalog setup and grants, a serverless job, FinOps telemetry, an AI/BI das
 
 - [Setup](#setup-fresh-free-edition-workspace)
 - [Manual preconditions](#manual-preconditions)
+- [Identity bootstrap](#identity-bootstrap)
 - [Architecture](#architecture)
 - [Permission model](#permission-model)
 - [Tagging strategy](#tagging-strategy)
@@ -18,19 +19,24 @@ These are the only steps that are not code.
 
 | # | Step | Needed for |
 | --- | --- | --- |
-| 1 | Create groups `data_engineers` and `data_analysts`: **Settings → Identity and access → Groups → Manage → Add group** | every deploy (grants fail without them) |
+| 1 | Create the service principal `shebabricks-identity`, give it an OAuth secret and add it to `admins` ([how](#the-one-manual-step)) | creating the account groups |
 | 2 | Keep the default SQL warehouse name, `Serverless Starter Warehouse` (the bundle looks it up by name) | every deploy |
 | 3 | Install Databricks CLI **≥ 0.287** and `python3` (macOS, Linux or WSL) | local deploy |
 | 4 | Create a service principal and GitHub secrets ([details](#cicd)) | CI/CD only |
 
-Unity Catalog grants work with **account-level** groups only, which is what the UI path above creates.
-Group creation was not restricted in my workspace, so the fallback path of the assignment was not needed.
+Everything else is code, including the groups `data_engineers` and `data_analysts`: after step 1,
+[`scripts/identity_bootstrap.py`](scripts/identity_bootstrap.py) creates them (see [Identity bootstrap](#identity-bootstrap)).
 
 ## Setup (fresh Free Edition workspace)
 
 ```bash
 git clone <repo-url> && cd <repo>
 databricks auth login --host https://<your-workspace>.cloud.databricks.com --profile sheba
+
+# Create the account-level groups, as the identity service principal from precondition 1
+DATABRICKS_HOST=https://<your-workspace>.cloud.databricks.com \
+DATABRICKS_CLIENT_ID=<application id> DATABRICKS_CLIENT_SECRET=<secret> \
+  python3 scripts/identity_bootstrap.py
 
 databricks bundle deploy -t dev --profile sheba
 databricks bundle run medallion -t dev --profile sheba
@@ -215,15 +221,85 @@ How the tags would get there:
 
 Unity Catalog tags describe data. They are not AWS tags and do not appear on the bill.
 
+## Identity bootstrap
+
+The bundle grants privileges to two groups, so they must exist before the first deploy.
+[`scripts/identity_bootstrap.py`](scripts/identity_bootstrap.py) creates them from the allowlist
+[`config/identities.json`](config/identities.json).
+
+### Why the groups must be account-level
+
+A Unity Catalog metastore belongs to the **account**, not to one workspace, and `GRANT ... TO <name>` resolves the name
+against account identities. A group made through the normal workspace SCIM API
+(`/api/2.0/preview/scim/v2/Groups`) is **workspace-local**. I tested it: the group is created, but
+`GRANT USE CATALOG ... TO that_group` fails with `PRINCIPAL_DOES_NOT_EXIST`. The script therefore calls the
+**account-level** SCIM API, `/api/2.0/account/scim/v2/Groups`. It is served from the workspace host, so it needs no
+account-console login. A group created there works as a grant target.
+
+### What the script does
+
+| It does | It does not |
+| --- | --- |
+| Look up each configured name, create it only if missing (safe to re-run, also in parallel) | Create anything that is not listed in `config/identities.json` |
+| Reject a bad config before any API call (names must match `^[a-z][a-z0-9_]{2,62}$`; `admins` and `users` are refused) | Delete or rename groups, or change group membership |
+| Retry for up to 3 minutes if a freshly granted admin role has not taken effect yet | **Grant any privilege.** Grants stay in the bundle (`resources/unity_catalog.yml`, `scripts/uc_bootstrap.py`) |
+
+The group names in `config/identities.json` must equal `engineer_group` and `analyst_group` in `databricks.yml`.
+
+### Its identity and why that access
+
+It runs as a dedicated service principal, `shebabricks-identity`, never as a person and never as the CI deploy
+principal `shebabricks-ci`. I measured the minimum access on this workspace:
+
+| Access of the service principal | List groups | Create a group |
+| --- | --- | --- |
+| none | denied (`disabled for users without the workspace-access entitlement`) | denied |
+| `workspace-access` entitlement only | allowed | denied (`must be an account admin or workspace admin`) |
+| member of `admins` (workspace admin) | allowed | **allowed** |
+
+Workspace admin is therefore the lowest role that can create groups through this API. I could not test the narrower
+account-level "group manager" role: on Free Edition my account-console login was rejected as "unauthenticated" by the
+account host's user, group and service principal APIs, so I could not assign account roles. What limits the
+principal is how it is used, not its role: one purpose, an allowlist, no delete or grant code, and its secret lives
+only in the GitHub Environment `identity`, so no other job can read it.
+
+Because it is a workspace admin, it can do more than create groups. The script does not, but the principal could.
+Treat its secret like an admin credential.
+
+### The one manual step
+
+A robot that creates identities needs an identity of its own, and nothing can create that identity before it exists.
+This is the boundary: **a human who is already a workspace admin creates `shebabricks-identity` once.** Everything
+after that is automated.
+
+Via the UI: **Settings → Identity and access → Service principals → Add**, generate an OAuth secret on its **Secrets**
+tab, then **Groups → admins → Add members**. Or via the CLI:
+
+```bash
+databricks service-principals create --display-name shebabricks-identity --active --profile <profile>   # note id and applicationId
+databricks service-principal-secrets-proxy create <id> --profile <profile>                              # the secret is shown once
+databricks groups list --filter 'displayName eq admins' --profile <profile>                             # note the admins id
+databricks groups patch <admins-id> --profile <profile> --json '{"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"],"Operations":[{"op":"add","value":{"members":[{"value":"<id>"}]}}]}'
+```
+
+The admin role can take a minute to propagate, which is why the script retries. Re-runs need only the read access
+(the lookup), so once the groups exist the script succeeds even if the role is later reduced to the entitlement.
+
+In CI the same principal is used by the `identity` job, which runs before every deploy
+([CI/CD](#cicd)). It is not part of the `databricks bundle deploy` hook on purpose: the hook runs as the deployer,
+and the deployer must not be the identity that creates identities.
+
 ## CI/CD
 
 [`.github/workflows/ci_cd.yml`](.github/workflows/ci_cd.yml)
 
 | Trigger | What runs |
 | --- | --- |
-| pull request to `main` | `yamllint`, Python syntax check, `bundle validate --strict` for dev and prod |
-| push to `main` | the checks, `bundle deploy -t dev`, `bundle run medallion -t dev` |
-| manual (`workflow_dispatch`, `main` only) | the checks, `bundle deploy -t prod`. The job is not run |
+| pull request to `main` | `yamllint`, Python syntax check, identity allowlist check (offline), `bundle validate --strict` for dev and prod |
+| push to `main` | the checks, `identity_bootstrap.py`, `bundle deploy -t dev`, `bundle run medallion -t dev` |
+| manual (`workflow_dispatch`, `main` only) | the checks, `identity_bootstrap.py`, `bundle deploy -t prod`. The job is not run |
+
+The `identity` job gates both deploy jobs, so the groups exist before any grant runs.
 
 ### Set up for your own repository
 
@@ -234,7 +310,10 @@ Unity Catalog tags describe data. They are not AWS tags and do not appear on the
 3. **Add it to the `admins` group** (see the limitation below).
 4. **Repository secrets** (Settings → Secrets and variables → Actions): `DATABRICKS_HOST`,
    `DATABRICKS_CLIENT_ID`, `DATABRICKS_CLIENT_SECRET`.
-5. Optional: add required reviewers to the `prod` GitHub environment for an approval step.
+5. **Identity principal** ([the one manual step](#the-one-manual-step)). Create the GitHub Environment `identity`
+   (Settings → Environments) and add the **environment secrets** `IDENTITY_CLIENT_ID` and `IDENTITY_CLIENT_SECRET`.
+   Keep them in the environment, not at repository level, so only the `identity` job can read them.
+6. Optional: add required reviewers to the `prod` GitHub environment for an approval step.
 
 If you already deployed dev from your machine, destroy it first ([one deployer per target](#one-deployer-per-target)).
 
@@ -246,6 +325,9 @@ If you already deployed dev from your machine, destroy it first ([one deployer p
 - **The CI service principal is a workspace admin**, because only admins can create catalogs on this metastore. In an
   enterprise, a metastore admin would grant it `CREATE CATALOG` only, or the platform team would create catalogs with
   Terraform.
+- **The identity service principal is also a workspace admin**, the lowest role that can create account groups here
+  (see [Identity bootstrap](#identity-bootstrap)). In an enterprise, account-level SCIM would be handled by an IdP sync
+  or a Terraform run with an account-scoped group-manager role, and no workspace admin would be needed.
 - **One workspace for dev and prod.** Real setups separate workspaces per environment.
 - **The quality gate runs after gold.** It detects a bad load but does not stop it from being visible. The next step
   would be write-audit-publish: build into staging tables, check, then publish.
