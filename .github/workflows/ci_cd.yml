@@ -1,12 +1,16 @@
 # CI/CD for the shebabricks bundle.
 #
 #   pull_request -> main   : lint + bundle validate (dev and prod)          - no deploy
-#   push to main           : validate -> deploy dev -> run the medallion job
-#   workflow_dispatch      : validate -> deploy prod (deploy only, no run)  - main only
+#   push to main           : validate -> identity -> deploy dev -> run the medallion job
+#   workflow_dispatch      : validate -> identity -> deploy prod (deploy only) - main only
 #
-# Auth: OAuth M2M as the service principal "shebabricks-ci". The CLI reads
-# DATABRICKS_HOST / DATABRICKS_CLIENT_ID / DATABRICKS_CLIENT_SECRET from the env,
-# so no profile or token file exists on the runner.
+# Two identities, two secrets sets (OAuth M2M; the CLI reads DATABRICKS_HOST /
+# DATABRICKS_CLIENT_ID / DATABRICKS_CLIENT_SECRET from the env, so no profile or
+# token file exists on the runner):
+#   shebabricks-ci        deploys the bundle            (secrets DATABRICKS_*, envs dev/prod)
+#   shebabricks-identity  creates the account groups    (secrets IDENTITY_*, env "identity")
+# The identity job is the only one that can create identities, and it runs before
+# every deploy because the bundle's grants fail if the groups do not exist yet.
 #
 # Runner: self-hosted ARC scale set "arc-databricks" (EKS, ephemeral pod per job,
 # no Docker, no AWS permissions). Image ghcr.io/actions/actions-runner already has
@@ -65,6 +69,10 @@ jobs:
       - name: Lint Python (syntax)
         run: python3 -m py_compile scripts/*.py src/pipeline/*.py
 
+      # Offline: parses config/identities.json only - no credentials, no API calls.
+      - name: Check identity allowlist
+        run: python3 scripts/identity_bootstrap.py --validate-only
+
       # --strict: warnings fail the build. Validation resolves variables and the
       # warehouse lookup, so it also proves the credentials work for each target.
       - name: Validate bundle (dev)
@@ -73,9 +81,32 @@ jobs:
       - name: Validate bundle (prod)
         run: databricks bundle validate --strict -t prod
 
+  # Creates the account-level groups listed in config/identities.json (get-or-create,
+  # no grants, no deletes). Runs as its OWN service principal; its secrets live only
+  # in the GitHub Environment "identity", so no other job can read them.
+  identity:
+    name: Ensure account groups
+    needs: validate
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: arc-databricks
+    timeout-minutes: 10
+    environment: identity
+    env:
+      # Job-level env overrides the workflow-level deploy credentials.
+      DATABRICKS_CLIENT_ID: ${{ secrets.IDENTITY_CLIENT_ID }}
+      DATABRICKS_CLIENT_SECRET: ${{ secrets.IDENTITY_CLIENT_SECRET }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+      - uses: databricks/setup-cli@e1dad86b08f6ea07707aea128ec4bfa76af8db55  # v1.28.0
+        with:
+          version: ${{ env.DATABRICKS_CLI_VERSION }}
+
+      - name: Ensure account-level groups exist
+        run: python3 scripts/identity_bootstrap.py
+
   deploy_dev:
     name: Deploy + run dev
-    needs: validate
+    needs: [validate, identity]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: arc-databricks
     timeout-minutes: 30
@@ -98,7 +129,7 @@ jobs:
 
   deploy_prod:
     name: Deploy prod
-    needs: validate
+    needs: [validate, identity]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: arc-databricks
     timeout-minutes: 30

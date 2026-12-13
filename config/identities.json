@@ -1,0 +1,7 @@
+{
+  "_comment": "Allowlist for scripts/identity_bootstrap.py: the ONLY account-level groups it may create. Names must match engineer_group / analyst_group in databricks.yml. Grants are NOT here - they stay in the bundle.",
+  "groups": [
+    "data_engineers",
+    "data_analysts"
+  ]
+}
